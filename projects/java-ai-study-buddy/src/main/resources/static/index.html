@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Java AI Study Buddy</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6678;
+      --border: #d9dde5; --accent: #2f6fdb; --mock: #b45f06; --live: #18794e;
+      --error-bg: #fdecec; --error-text: #a12727;
+      --user-bg: #eaf1fd; --tutor-bg: #f3f4f7; --unsaved: #b45f06;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { font-size: 1.6rem; margin: 0; }
+    .badge {
+      font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      border: 2px solid currentColor; color: var(--muted); white-space: nowrap;
+    }
+    .badge.mock { color: var(--mock); }
+    .badge.live { color: var(--live); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-top: 20px;
+    }
+    label { font-weight: 600; display: block; margin-bottom: 8px; }
+    textarea, input[type="text"] {
+      padding: 10px; font: inherit;
+      border: 1px solid var(--border); border-radius: 8px;
+    }
+    textarea { width: 100%; min-height: 80px; resize: vertical; }
+    input[type="text"] { width: 160px; padding: 7px 10px; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    .row:first-child { margin-top: 0; }
+    .toggle { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0; cursor: pointer; }
+    .toggle input { width: 18px; height: 18px; }
+    .hint { color: var(--muted); font-size: 0.88rem; margin: 10px 0 0; }
+    .counter { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
+    button {
+      font: inherit; padding: 8px 18px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    }
+    button.secondary { background: transparent; color: var(--accent); }
+    button.small { padding: 6px 12px; font-size: 0.9rem; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #status { color: var(--muted); min-height: 1.4em; margin: 0 0 8px; }
+    #error {
+      display: none; background: var(--error-bg); color: var(--error-text);
+      padding: 10px 12px; border-radius: 8px; margin-bottom: 10px;
+    }
+    #chat { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
+    .empty { color: var(--muted); font-style: italic; }
+    .msg { border-radius: 10px; padding: 10px 12px; max-width: 92%; }
+    .msg.user { background: var(--user-bg); align-self: flex-end; }
+    .msg.assistant { background: var(--tutor-bg); align-self: flex-start; }
+    .msg.unsaved { outline: 2px dashed var(--unsaved); }
+    .who { font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .note { font-size: 0.75rem; color: var(--unsaved); margin-top: 6px; }
+    /* pre-wrap keeps spaces and line breaks exactly as streamed */
+    .text {
+      white-space: pre-wrap; font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 0.9rem; line-height: 1.5; margin: 0;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Java AI Study Buddy</h1>
+    <!-- Filled in from GET /api/ai/mode -->
+    <span id="modeBadge" class="badge">Mode: …</span>
+  </header>
+
+  <!-- Memory settings -->
+  <section class="card">
+    <div class="row">
+      <label class="toggle"><input id="memoryToggle" type="checkbox" checked> Remember conversation</label>
+      <input id="conversationId" type="text" maxlength="64" aria-label="Conversation ID" value="s1">
+      <button id="newBtn" type="button" class="secondary small">New conversation</button>
+      <button id="clearBtn" type="button" class="secondary small">Clear memory</button>
+    </div>
+    <p id="memoryHint" class="hint"></p>
+  </section>
+
+  <!-- Question -->
+  <section class="card">
+    <label for="question">Your Java question</label>
+    <textarea id="question" maxlength="1000"
+              placeholder="My name is Ravi.  (then ask: What is my name?)"></textarea>
+    <div class="row">
+      <button id="sendBtn" type="button">Send</button>
+      <button id="stopBtn" type="button" class="secondary" disabled>Stop</button>
+      <span id="counter" class="counter">0 / 1000</span>
+    </div>
+  </section>
+
+  <!-- Answer area -->
+  <section class="card">
+    <p id="status">Ask a question to start.</p>
+    <div id="error" role="alert"></div>
+    <div id="chat" aria-live="polite"></div>
+  </section>
+</main>
+
+<script>
+  // Grab the page elements once.
+  const questionEl = document.getElementById("question");
+  const sendBtn = document.getElementById("sendBtn");
+  const stopBtn = document.getElementById("stopBtn");
+  const statusEl = document.getElementById("status");
+  const errorEl = document.getElementById("error");
+  const chatEl = document.getElementById("chat");
+  const modeBadge = document.getElementById("modeBadge");
+  const counterEl = document.getElementById("counter");
+  const memoryToggle = document.getElementById("memoryToggle");
+  const conversationIdEl = document.getElementById("conversationId");
+  const memoryHint = document.getElementById("memoryHint");
+  const newBtn = document.getElementById("newBtn");
+  const clearBtn = document.getElementById("clearBtn");
+
+  // Same rule as the server: 1-64 letters, digits, "-" or "_".
+  const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+  // The one open stream (or null). We never keep two streams open.
+  let source = null;
+
+  // The chat bubbles of the question being answered right now.
+  let pendingUserBubble = null;
+  let pendingTutorBubble = null;
+
+  // Timing, to compare "time to first visible text" with "total time".
+  let startedAt = 0;
+  let firstTextAt = 0;
+
+  // ------------------------------------------------------------ setup
+
+  // Remember the last memory setting and conversation ID in this browser (optional).
+  try {
+    const savedId = localStorage.getItem("studyBuddy.conversationId");
+    const savedMemory = localStorage.getItem("studyBuddy.memory");
+    if (savedId && ID_PATTERN.test(savedId)) conversationIdEl.value = savedId;
+    if (savedMemory !== null) memoryToggle.checked = savedMemory === "true";
+  } catch (e) { /* storage blocked: use the defaults */ }
+
+  // Show the MOCK / LIVE badge.
+  fetch("/api/ai/mode")
+    .then(response => response.json())
+    .then(data => {
+      modeBadge.textContent = "Mode: " + data.mode;
+      modeBadge.className = "badge " + data.mode.toLowerCase();
+    })
+    .catch(() => { modeBadge.textContent = "Mode: unknown"; });
+
+  updateMemoryUi();
+  loadHistory();
+
+  // ------------------------------------------------------------ events
+
+  questionEl.addEventListener("input", () => {
+    counterEl.textContent = questionEl.value.length + " / 1000";
+  });
+
+  // Ctrl+Enter / Cmd+Enter also sends.
+  questionEl.addEventListener("keydown", event => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) startStream();
+  });
+
+  sendBtn.addEventListener("click", startStream);
+
+  stopBtn.addEventListener("click", () => {
+    closeStream();
+    markPendingUnsaved("Stopped. Not saved to memory.");
+    setStatus("Stopped.");
+  });
+
+  memoryToggle.addEventListener("change", () => {
+    closeStream();
+    saveSettings();
+    updateMemoryUi();
+    loadHistory();
+  });
+
+  // "change" fires when the field loses focus or Enter is pressed.
+  conversationIdEl.addEventListener("change", () => {
+    closeStream();
+    saveSettings();
+    updateMemoryUi();
+    loadHistory();
+  });
+
+  newBtn.addEventListener("click", () => {
+    closeStream();
+    // A short random ID such as "chat-k3f9".
+    conversationIdEl.value = "chat-" + Math.random().toString(36).slice(2, 6);
+    memoryToggle.checked = true;
+    saveSettings();
+    updateMemoryUi();
+    loadHistory();
+    setStatus("Started a new conversation: " + conversationIdEl.value);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    const id = conversationIdEl.value.trim();
+    if (!ID_PATTERN.test(id)) { showError("Conversation ID must be 1-64 letters, digits, '-' or '_'."); return; }
+    closeStream();
+    fetch("/api/chat/conversation?conversationId=" + encodeURIComponent(id), { method: "DELETE" })
+      .then(response => response.json().then(data => ({ ok: response.ok, data })))
+      .then(({ ok, data }) => {
+        // 400 (bad ID) or 409 (still streaming): show the server's own message.
+        if (!ok) { showError(data.error || "Could not clear the memory."); return; }
+        renderMessages([]);
+        hideError();
+        setStatus("Memory cleared for '" + id + "' (" + data.removedMessages + " messages removed).");
+      })
+      .catch(() => showError("Could not clear the memory. Is the app running?"));
+  });
+
+  // ------------------------------------------------------------ memory
+
+  function memoryOn() { return memoryToggle.checked; }
+
+  function updateMemoryUi() {
+    conversationIdEl.disabled = !memoryOn();
+    clearBtn.disabled = !memoryOn();
+    memoryHint.textContent = memoryOn()
+      ? "Memory ON: earlier messages of '" + conversationIdEl.value.trim()
+        + "' are sent with every question (GET /api/chat/conversation/stream)."
+      : "Memory OFF: every question is answered on its own, with no history "
+        + "(GET /api/chat/stream, answer cache on).";
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem("studyBuddy.conversationId", conversationIdEl.value.trim());
+      localStorage.setItem("studyBuddy.memory", String(memoryOn()));
+    } catch (e) { /* storage blocked: not important */ }
+  }
+
+  // Load what the SERVER remembers for this conversation and show it.
+  function loadHistory() {
+    hideError();
+    if (!memoryOn()) { renderMessages([]); return; }
+    const id = conversationIdEl.value.trim();
+    if (!ID_PATTERN.test(id)) {
+      renderMessages([]);
+      showError("Conversation ID must be 1-64 letters, digits, '-' or '_' (for example: s1).");
+      return;
+    }
+    fetch("/api/chat/conversation/history?conversationId=" + encodeURIComponent(id))
+      .then(response => response.json())
+      .then(data => {
+        renderMessages(data.messages || []);
+        if ((data.messages || []).length > 0) {
+          setStatus("Loaded " + data.messages.length + " saved messages for '" + id + "'.");
+        }
+      })
+      .catch(() => showError("Could not load the conversation. Is the app running?"));
+  }
+
+  // ------------------------------------------------------------ chat bubbles
+
+  function renderMessages(messages) {
+    chatEl.textContent = "";
+    if (messages.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = memoryOn() ? "No messages in this conversation yet." : "No memory: answers appear here.";
+      chatEl.appendChild(empty);
+      return;
+    }
+    for (const message of messages) addBubble(message.role, message.content);
+  }
+
+  // Creates one bubble. textContent is used everywhere, never innerHTML (safe).
+  function addBubble(role, text) {
+    const empty = chatEl.querySelector(".empty");
+    if (empty) empty.remove();
+
+    const bubble = document.createElement("div");
+    bubble.className = "msg " + role;
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = role === "user" ? "You" : "Tutor";
+    const body = document.createElement("pre");
+    body.className = "text";
+    body.textContent = text;
+    bubble.append(who, body);
+    chatEl.appendChild(bubble);
+    bubble.scrollIntoView({ block: "nearest" });
+    return bubble;
+  }
+
+  function appendToBubble(bubble, text) {
+    bubble.querySelector(".text").textContent += text;
+  }
+
+  // A failed or stopped answer is NOT saved on the server; show that clearly.
+  function markPendingUnsaved(reason) {
+    for (const bubble of [pendingUserBubble, pendingTutorBubble]) {
+      if (!bubble) continue;
+      bubble.classList.add("unsaved");
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = memoryOn() ? reason : reason.replace(" Not saved to memory.", "");
+      bubble.appendChild(note);
+    }
+    pendingUserBubble = null;
+    pendingTutorBubble = null;
+  }
+
+  // ------------------------------------------------------------ streaming
+
+  function startStream() {
+    const question = questionEl.value.trim();
+    if (question === "") { showError("Please type a question first."); return; }
+
+    let url;
+    if (memoryOn()) {
+      const id = conversationIdEl.value.trim();
+      if (!ID_PATTERN.test(id)) {
+        showError("Conversation ID must be 1-64 letters, digits, '-' or '_' (for example: s1).");
+        return;
+      }
+      // encodeURIComponent makes spaces, ?, & and emoji safe inside a URL.
+      url = "/api/chat/conversation/stream?conversationId=" + encodeURIComponent(id)
+          + "&question=" + encodeURIComponent(question);
+    } else {
+      url = "/api/chat/stream?question=" + encodeURIComponent(question);
+      renderMessages([]); // no memory: show only this question and answer
+    }
+
+    // Close any previous stream before opening a new one.
+    closeStream();
+    hideError();
+    pendingUserBubble = addBubble("user", question);
+    pendingTutorBubble = addBubble("assistant", "");
+    questionEl.value = "";
+    counterEl.textContent = "0 / 1000";
+    setStatus("Waiting for the first text…");
+    setBusy(true);
+    startedAt = performance.now();
+    firstTextAt = 0;
+
+    source = new EventSource(url);
+
+    // "delta": one small fragment of the answer. data is JSON: {"text": "...", "cached": ...}
+    source.addEventListener("delta", event => {
+      const data = JSON.parse(event.data);
+      if (firstTextAt === 0) firstTextAt = performance.now();
+      setStatus(data.cached ? "Cache HIT: replaying a saved answer (no OpenAI call)…" : "Streaming…");
+      appendToBubble(pendingTutorBubble, data.text);
+    });
+
+    // "done": the server finished (and, with memory on, saved the question + answer).
+    source.addEventListener("done", event => {
+      const data = JSON.parse(event.data);
+      closeStream();
+      pendingUserBubble = null;
+      pendingTutorBubble = null;
+      setStatus(describeDone(data));
+    });
+
+    // "stream-error": a friendly error message from our server.
+    source.addEventListener("stream-error", event => {
+      const data = JSON.parse(event.data);
+      closeStream();
+      showError(data.message);
+      markPendingUnsaved("Failed. Not saved to memory.");
+      setStatus("");
+    });
+
+    // Built-in "error": the connection dropped. EventSource would auto-reconnect and
+    // send the same question again, so we close it ourselves.
+    source.onerror = () => {
+      if (source === null) return; // we already closed it on purpose
+      closeStream();
+      showError("Connection to the server was lost. Is the app running?");
+      markPendingUnsaved("Connection lost. Not saved to memory.");
+      setStatus("");
+    };
+  }
+
+  // Builds a status line like: "Done · LIVE · memory s1 (saved) · first text 0.62 s · total 3.10 s".
+  function describeDone(data) {
+    const seconds = ms => (ms / 1000).toFixed(2) + " s";
+    const parts = ["Done", data.mode + (data.simulated ? " (simulated)" : "")];
+    if (memoryOn()) {
+      parts.push("memory '" + conversationIdEl.value.trim() + "' (question + answer saved)");
+    } else {
+      parts.push(data.cached
+        ? "no memory · cache HIT (saved answer replayed, no OpenAI call)"
+        : "no memory · cache MISS (fresh answer" + (data.mode === "LIVE" ? " from OpenAI)" : ")"));
+    }
+    if (firstTextAt > 0) parts.push("first text " + seconds(firstTextAt - startedAt));
+    parts.push("total " + seconds(performance.now() - startedAt));
+    if (data.usage) parts.push(data.usage.totalTokens + " tokens");
+    return parts.join(" · ");
+  }
+
+  // Close the stream and reset the buttons. Safe to call more than once.
+  function closeStream() {
+    if (source !== null) {
+      source.close();
+      source = null;
+    }
+    setBusy(false);
+  }
+
+  function setBusy(busy) {
+    sendBtn.disabled = busy;
+    stopBtn.disabled = !busy;
+    memoryToggle.disabled = busy;
+    newBtn.disabled = busy;
+    clearBtn.disabled = busy || !memoryOn();
+    conversationIdEl.disabled = busy || !memoryOn();
+  }
+
+  function setStatus(text) { statusEl.textContent = text; }
+
+  function showError(text) {
+    errorEl.textContent = text;
+    errorEl.style.display = "block";
+  }
+
+  function hideError() {
+    errorEl.textContent = "";
+    errorEl.style.display = "none";
+  }
+</script>
+</body>
+</html>
