@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: java-ai-study-buddy
+
+server:
+  port: 8080
+  # The question travels in the URL for streaming. Allow long, URL-encoded questions.
+  max-http-request-header-size: 32KB
+
+ai:
+  # true = return fake answers, never call OpenAI (safe default, no API key needed)
+  mock-mode: ${AI_MOCK_MODE:true}
+  # Model name; override with the OPENAI_MODEL environment variable
+  model: ${OPENAI_MODEL:gpt-5-mini}
+  # Upper limit on how many tokens the model may generate per answer
+  max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:250}
+  # Pause (milliseconds) between fragments in MOCK streaming. Smaller = faster.
+  mock-stream-delay-ms: ${AI_MOCK_STREAM_DELAY_MS:60}
+  # OpenAI API address. Only change it for a proxy or a local test server.
+  base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+  # The SDK retries failed requests (429, 5xx, network) this many times BEFORE any text
+  # arrives. We do not add our own retry loop on top.
+  max-retries: ${AI_MAX_RETRIES:2}
+  # Give up on one OpenAI request after this many seconds.
+  request-timeout-seconds: ${AI_REQUEST_TIMEOUT_SECONDS:60}
+  # Application answer cache: at most this many answers, each kept this many minutes.
+  cache-max-entries: ${AI_CACHE_MAX_ENTRIES:100}
+  cache-ttl-minutes: ${AI_CACHE_TTL_MINUTES:10}
+  # NOTE: the API key is deliberately NOT here. It is read only from OPENAI_API_KEY.
